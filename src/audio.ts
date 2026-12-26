@@ -1,7 +1,25 @@
 import { Detector } from "./detector";
 
+// Query only. No capture or inference from previous successful streams.
+export async function microphonePermission() {
+  if (!navigator.mediaDevices?.getUserMedia) return "Unavailable";
+  try {
+    const status = await navigator.permissions?.query({
+      name: "microphone" as PermissionName,
+    });
+    if (status?.state === "granted") return "Allowed";
+    if (status?.state === "denied") return "Denied";
+    if (status?.state === "prompt") return "Not granted";
+  } catch {
+    /* WebKit versions without microphone queries */
+  }
+  return "System managed";
+}
+
 export type MicState =
   | "idle"
+  | "manual"
+  | "recovering"
   | "starting"
   | "live"
   | "blocked"
@@ -12,6 +30,11 @@ export type MicState =
 export class AudioSession {
   state: MicState = "idle";
   private wanted = false;
+  private manual = false;
+  private automatic = false;
+  private source?: MediaStreamAudioSourceNode;
+  private frame?: () => void;
+  private detector?: Detector;
   private pending = false;
   private denied = false;
   private recovered = false;
@@ -23,7 +46,11 @@ export class AudioSession {
   private quietUntil = 0;
 
   constructor(
-    private preferences: { sensitivity: string; awake: boolean },
+    private preferences: {
+      sensitivity: string;
+      awake: boolean;
+      automaticMic: boolean;
+    },
     private result: (value: number | string) => void,
     private change: (state: MicState) => void,
   ) {}
@@ -36,14 +63,30 @@ export class AudioSession {
   // All page and visibility events converge here. A permission prompt cannot
   // be cancelled, so re-entry adopts the single pending request.
   sync(onTuner: boolean, visible: boolean, gesture = false) {
-    const wanted = onTuner && visible;
+    const available = onTuner && visible;
+    if (!available || this.preferences.automaticMic !== this.automatic)
+      this.manual = false;
+    this.automatic = this.preferences.automaticMic;
+    if (gesture && available) this.manual = true;
+    const wanted = available && (this.automatic || this.manual);
+    if (!wanted) {
+      this.wanted = false;
+      const state = !available
+        ? "idle"
+        : !navigator.mediaDevices?.getUserMedia ||
+            typeof AudioContext === "undefined"
+          ? "unavailable"
+          : "manual";
+      if (this.state !== state) this.release(state);
+      return;
+    }
     if (!gesture && wanted === this.wanted) return;
     this.wanted = wanted;
     this.recovered = false;
-    if (!wanted) return this.release("idle");
-    if (this.state === "live") return;
+
+    if (this.stream) return;
     if (this.pending) return this.set("starting");
-    if (this.denied && !gesture) return this.set("denied");
+
     void this.acquire(gesture);
   }
 
@@ -57,6 +100,11 @@ export class AudioSession {
     this.pending = true;
     this.set("starting");
     try {
+      if (this.denied && !gesture) {
+        const permission = await microphonePermission();
+        if (!this.wanted) return;
+        if (permission !== "Allowed") return this.set("denied");
+      }
       // A retry must resume synchronously in the user gesture on WebKit.
       if (gesture) this.resume();
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -73,30 +121,45 @@ export class AudioSession {
       }
       this.stream = stream;
       const track = stream.getAudioTracks()[0];
-      track.onended = track.onmute = this.interrupt;
+      track.onended = this.interrupt;
       if (track.readyState === "ended") return this.interrupt();
       const ctx = this.context ?? this.resume();
       const check = () => {
-        if (ctx !== this.context) return;
+        if (ctx !== this.context || !this.wanted) return;
+        if (track.readyState === "ended" || ctx.state === "closed")
+          return this.interrupt();
         if (ctx.state === "running" && !track.muted) {
-          if (this.state === "starting") {
-            clearTimeout(this.timeout);
-            try {
-              this.listen(ctx, stream);
-            } catch {
-              this.release("unavailable");
-            }
+          if (this.state === "live") return;
+          clearTimeout(this.timeout);
+          try {
+            this.frame ??= this.prepare(ctx, stream);
+            this.timer = window.setInterval(this.frame, 33);
+            this.set("live");
+          } catch {
+            this.release("unavailable");
           }
-        } else if (this.state === "live") this.interrupt();
+        } else if (this.state === "live") {
+          // Brief route changes and WebKit interruptions do not invalidate a live track.
+          clearInterval(this.timer);
+          this.detector?.reset();
+          this.set("recovering");
+          if (ctx.state !== "running") void ctx.resume().catch(() => {});
+          this.timeout = window.setTimeout(
+            () => this.release("interrupted"),
+            2000,
+          );
+        }
       };
-      ctx.onstatechange = check;
-      track.onunmute = check;
+      ctx.onstatechange = track.onmute = track.onunmute = check;
       // resume() can remain pending indefinitely under autoplay policies.
-      this.timeout = window.setTimeout(() => this.release("blocked"), 1000);
+      this.timeout = window.setTimeout(
+        () => this.release(track.muted ? "interrupted" : "blocked"),
+        1000,
+      );
       check();
     } catch (error) {
       const name = (error as DOMException).name;
-      if (name === "NotAllowedError") this.denied = true;
+      this.denied = name === "NotAllowedError";
       if (this.wanted)
         this.release(
           this.denied
@@ -127,7 +190,7 @@ export class AudioSession {
   private interrupt = () => {
     this.release("interrupted");
     // One recovery attempt per foreground session, never a prompt loop.
-    if (!this.recovered && this.wanted) {
+    if (!this.recovered && this.wanted && this.preferences.automaticMic) {
       this.recovered = true;
       this.timeout = window.setTimeout(() => {
         if (!this.pending && this.state === "interrupted")
@@ -136,11 +199,12 @@ export class AudioSession {
     }
   };
 
-  private listen(ctx: AudioContext, stream: MediaStream) {
-    const detector = new Detector(ctx.sampleRate);
+  private prepare(ctx: AudioContext, stream: MediaStream) {
+    const detector = (this.detector = new Detector(ctx.sampleRate));
     const analyser = ctx.createAnalyser();
     analyser.fftSize = detector.size;
-    ctx.createMediaStreamSource(stream).connect(analyser);
+    this.source = ctx.createMediaStreamSource(stream);
+    this.source.connect(analyser);
     const samples = new Float32Array(detector.size);
     if (this.preferences.awake)
       navigator.wakeLock
@@ -151,7 +215,8 @@ export class AudioSession {
         })
         .catch(() => {});
     navigator.mediaDevices.addEventListener?.("devicechange", this.checkDevice);
-    this.timer = window.setInterval(() => {
+    return () => {
+      if (this.state !== "live" || ctx !== this.context) return;
       if (performance.now() < this.quietUntil) {
         detector.reset();
         if (this.quietUntil - performance.now() < 220)
@@ -160,8 +225,7 @@ export class AudioSession {
       }
       analyser.getFloatTimeDomainData(samples);
       this.result(detector.process(samples, this.preferences.sensitivity));
-    }, 33);
-    this.set("live");
+    };
   }
 
   chime() {
@@ -192,6 +256,10 @@ export class AudioSession {
       "devicechange",
       this.checkDevice,
     );
+    this.detector = undefined;
+    this.frame = undefined;
+    this.source?.disconnect();
+    this.source = undefined;
     this.quietUntil = 0;
     this.stream?.getTracks().forEach((t) => {
       t.onended = t.onmute = t.onunmute = null;

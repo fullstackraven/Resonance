@@ -1,0 +1,299 @@
+#settings {
+  --divider: color-mix(in srgb, var(--line) 80%, transparent);
+  --danger: #f0a09b;
+  padding: 4px 0 22px;
+}
+.light #settings {
+  --danger: #ae3832;
+}
+#settings h2 {
+  font-size: 30px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  margin: 10px 0 22px;
+  outline: none;
+}
+#settings h3 {
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: 0.025em;
+  margin: 24px 0 9px;
+}
+#settings p {
+  line-height: 1.5;
+  font-size: 14px;
+}
+#settings .group {
+  background: var(--surface);
+  border-radius: 17px;
+  padding: 0 14px;
+}
+#settings .themes {
+  padding: 10px 14px;
+  display: flex;
+  gap: 3px;
+}
+.themes button {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 0 14px;
+  border-radius: 24px;
+  min-height: 44px;
+  background: transparent;
+}
+.themes [aria-pressed="true"] {
+  color: var(--text);
+  background: var(--raised);
+}
+#settings .setting {
+  position: relative;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 10px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+}
+#settings .setting + .setting {
+  border-top: 1px solid var(--divider);
+}
+#settings .setting:has(small) {
+  min-height: 74px;
+}
+#settings small {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 450;
+}
+#settings .setting > svg {
+  color: var(--accent);
+  width: 18px;
+  height: 18px;
+}
+#settings .value {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  text-align: right;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+#settings .value svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  flex: none;
+}
+#settings .muted {
+  color: var(--muted);
+  font-weight: 450;
+}
+#settings .accent {
+  color: var(--accent);
+  font-size: 16px;
+}
+.forward svg {
+  transform: rotate(-90deg);
+}
+#settings .choice select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+#settings .choice:has(select:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+#settings input[role="switch"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 28px;
+  min-height: 28px;
+  margin: 0 0 0 auto;
+  padding: 3px;
+  border-radius: 20px;
+  background: #58666b;
+  cursor: pointer;
+  transition: background 0.17s;
+}
+#settings input[role="switch"]::before {
+  content: "";
+  display: block;
+  width: 22px;
+  height: 22px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 0.17s;
+}
+#settings input[role="switch"]:checked {
+  background: var(--accent);
+}
+#settings input[role="switch"]:checked::before {
+  transform: translateX(20px);
+}
+#settings input[role="switch"]:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#settings #back {
+  background: transparent;
+  padding: 0;
+  color: var(--accent);
+  gap: 6px;
+  font-size: 17px;
+  margin: 4px 0 12px;
+}
+#back svg {
+  transform: rotate(90deg);
+  width: 20px;
+}
+#settings .brand {
+  text-align: center;
+  margin: 32px 0;
+}
+.brand img {
+  border-radius: 23%;
+  display: block;
+  margin: auto;
+}
+#settings .brand h2 {
+  margin: 15px 0 10px;
+  font-size: 29px;
+}
+#settings .brand p {
+  margin: 6px 0;
+  font-weight: 500;
+}
+#settings .details .setting {
+  min-height: 64px;
+}
+#settings .destructive,
+#settings .destructive > svg {
+  color: var(--danger);
+}
+#settings .motto {
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  margin: 18px 0;
+}
+#settings dialog {
+  max-width: 365px;
+  text-align: center;
+}
+#settings dialog h3 {
+  margin: 2px 0;
+  font-size: 18px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text);
+}
+#settings pre {
+  font:
+    400 14px/1.55 -apple-system,
+    system-ui,
+    sans-serif;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#settings .reference {
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  padding: 26px 18px 8px;
+}
+#settings .reference h3 {
+  margin: 0 0 16px;
+}
+.reference output {
+  font-size: clamp(38px, 12vw, 54px);
+  letter-spacing: -0.04em;
+  font-weight: 500;
+}
+.stepper,
+.scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 20px auto;
+  gap: 12px;
+}
+.stepper {
+  max-width: 230px;
+  font-size: 20px;
+}
+.stepper button {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  font-size: 26px;
+  font-weight: 400;
+  color: var(--accent);
+  background: var(--raised);
+}
+.scale {
+  font-size: 13px;
+  color: var(--muted);
+}
+.scale input {
+  flex: 1;
+  padding: 0;
+  margin: 0;
+}
+#resetA {
+  border-top: 1px solid var(--divider);
+  border-radius: 0;
+  color: var(--accent);
+  width: 100%;
+  min-height: 52px;
+}
+@media (max-width: 360px) {
+  #settings .group {
+    padding-inline: 11px;
+  }
+  #settings .setting {
+    font-size: 15px;
+    gap: 6px;
+  }
+  #settings .value {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .themes button {
+    padding-inline: 11px;
+  }
+}
+.reduced #settings input[role="switch"]::before {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #settings input[role="switch"]::before {
+    transition: none;
+  }
+}
+#settings :is(button, input, select) {
+  scroll-margin-bottom: calc(78px + env(safe-area-inset-bottom));
+}
+#settings button.setting:active {
+  color: var(--accent);
+}

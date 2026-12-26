@@ -6,6 +6,11 @@ export const escape = (text: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 const paths = {
+  info: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6M12 7v.4",
+  shield: "M12 2l9 4v6c0 5-4 9-9 10-5-1-9-5-9-10V6zM8 12l3 3 5-6",
+  phone: "M8 2h8q3 0 3 3v14q0 3-3 3H8q-3 0-3-3V5q0-3 3-3M12 17v1",
+  code: "M6 7l-4 5 4 5M15 5l-6 14M18 7l4 5-4 5",
+  reset: "M3 4v6h6M3 10a9 9 0 1 1 2 8",
   Tuner:
     "M2 18a10 10 0 1 1 20 0M12 8v2M5 11l1.5 1.5M19 11l-1.5 1.5M12 17l3-5M10.5 18a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0",
   Tunings:

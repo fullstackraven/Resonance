@@ -1,5 +1,5 @@
 import { note, presets, valid, type Tuning } from "./music";
-import { choices, defaults, type read } from "./store";
+import { type read } from "./store";
 import { el, icon, escape } from "./ui";
 type State = ReturnType<typeof read>;
 function options(
@@ -174,70 +174,5 @@ ${existing ? '<button type="button" id="delete">Delete tuning</button>' : ""}`;
     filter = "All";
     search.value = "";
     render();
-  };
-}
-export function settings(s: State, save: () => void, modeChange: () => void) {
-  const pick = (key: keyof typeof choices, title: string, labels?: string[]) =>
-    `<label>${title}<select id="${key}">${options(choices[key], s[key], labels)}</select></label>`;
-  const toggle = (key: keyof State, title: string) =>
-    `<label>${title}<input id="${key}" type="checkbox" ${s[key] ? "checked" : ""}></label>`;
-  const page = el("settings");
-  page.innerHTML = `<h2>Settings</h2>
-${pick("theme", "Appearance")}
-<h3>Tuning</h3>
-<label for="a">A4 calibration (Hz)</label>
-<div class="adjust"><button id="minus" aria-label="Decrease calibration">−</button><input id="a" type="number" min="415" max="466" inputmode="numeric" value="${s.a}"><button id="plus" aria-label="Increase calibration">+</button><button id="resetA">Reset 440</button></div>
-${pick("tolerance", "Tolerance", ["Precision ±1¢", "Standard ±2¢", "Relaxed ±5¢"])}
-${pick("mode", "Default mode")}
-${toggle("rememberMode", "Resume last mode")}
-${pick("notation", "Accidentals")}
-${toggle("remember", "Remember tuning")}
-<h3>Audio</h3>
-${pick("sensitivity", "Mic sensitivity")}
-${toggle("confirm", "In-tune chime")}
-<h3>Display</h3>
-${"wakeLock" in navigator ? toggle("awake", "Request screen wake lock") : "<p>Screen wake lock unavailable</p>"}
-${toggle("frequency", "Show frequency")}
-${toggle("deviation", "Show deviation")}
-${toggle("reduced", "Reduce motion")}
-<h3>Resonance 1.1.0</h3>
-<p>Audio stays on your device. No recordings are kept. No accounts, personal data collection, analytics or ads. Preferences and tunings are stored locally.</p>
-<p>On iPhone, open in Safari and choose Share → Add to Home Screen. Load online once before using offline.</p>
-<p>Built with TypeScript and Vite. <a href="./licenses.txt">Pitchy and fft.js · MIT licenses</a></p>
-<button id="reset">Reset preferences</button>`;
-  const a = el("a") as HTMLInputElement;
-  function calibration(n: number) {
-    s.a = Math.max(415, Math.min(466, Math.round(n) || s.a));
-    a.value = String(s.a);
-    save();
-  }
-  el("minus").onclick = () => calibration(s.a - 1);
-  el("plus").onclick = () => calibration(s.a + 1);
-  el("resetA").onclick = () => calibration(440);
-  page.onchange = (e) => {
-    const field = e.target as HTMLInputElement;
-    if (field === a) return calibration(+a.value);
-    Object.assign(s, {
-      [field.id]:
-        field.type === "checkbox"
-          ? field.checked
-          : field.id === "tolerance"
-            ? +field.value
-            : field.value,
-    });
-    if (field.id === "mode") modeChange();
-    save();
-  };
-  el("reset").onclick = () => {
-    if (
-      !confirm(
-        "Reset preferences? Custom tunings, favorites and recent tunings will be kept.",
-      )
-    )
-      return;
-    Object.assign(s, defaults);
-    modeChange();
-    save();
-    settings(s, save, modeChange);
   };
 }
