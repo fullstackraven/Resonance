@@ -1,8 +1,8 @@
 import { it, expect, vi, afterEach } from "vitest";
-import { read, save } from "../src/store";
+import { read, save, resetPreferences } from "../src/store";
 import { Session, quickTunings } from "../src/session";
 import { presets, hz } from "../src/music";
-import { AudioSession } from "../src/audio";
+import { AudioSession, microphonePermission } from "../src/audio";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -15,7 +15,13 @@ function setup() {
   const stop = vi.fn(),
     close = vi.fn(async () => {}),
     release = vi.fn(async () => {});
-  const track = { stop, onended: () => {}, onmute: () => {} };
+  const track = {
+    muted: false,
+    onunmute: () => {},
+    stop,
+    onended: () => {},
+    onmute: () => {},
+  };
   const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
   const get = vi.fn(async () => stream);
   vi.stubGlobal("navigator", {
@@ -23,10 +29,15 @@ function setup() {
     wakeLock: { request: async () => ({ release }) },
   });
   let running = true;
+  let context: { state: string; onstatechange: () => void };
   vi.stubGlobal(
     "AudioContext",
     class {
       state = running ? "running" : "suspended";
+      onstatechange = () => {};
+      constructor() {
+        context = this;
+      }
       sampleRate = 48000;
       close = close;
       resume() {
@@ -36,18 +47,21 @@ function setup() {
         return { getFloatTimeDomainData() {} };
       }
       createMediaStreamSource() {
-        return { connect() {} };
+        return { connect() {}, disconnect() {} };
       }
     },
   );
   const result = vi.fn();
-  const audio = new AudioSession(
-    { sensitivity: "Normal", awake: true },
-    result,
-    vi.fn(),
-  );
+  const preferences = {
+    sensitivity: "Normal",
+    awake: true,
+    automaticMic: true,
+  };
+  const audio = new AudioSession(preferences, result, vi.fn());
   return {
     audio,
+    preferences,
+    context: () => context,
     get,
     stream,
     track,
@@ -105,6 +119,7 @@ it("avoids re-prompting after denial and supports explicit retry", async () => {
   await vi.advanceTimersByTimeAsync(0);
   audio.sync(false, true);
   audio.sync(true, true);
+  await vi.advanceTimersByTimeAsync(0);
   expect(audio.state).toBe("denied");
   expect(get).toHaveBeenCalledOnce();
   audio.sync(true, true, true);
@@ -125,6 +140,7 @@ it("handles a pending resume, gesture activation and bounded interruption recove
   track.onended();
   await vi.advanceTimersByTimeAsync(550);
   expect(audio.state).toBe("live");
+  track.muted = true;
   track.onmute();
   await vi.advanceTimersByTimeAsync(2000);
   expect(audio.state).toBe("interrupted");
@@ -190,4 +206,140 @@ it("retains v1 library and settings while dropping obsolete volume", () => {
   save(read());
   expect(JSON.parse(data)).toMatchObject(keep);
   expect(JSON.parse(data)).not.toHaveProperty("volume");
+});
+
+it("only captures on a gesture in manual mode and releases when disabled", async () => {
+  const { audio, preferences, get, stop } = setup();
+  preferences.automaticMic = false;
+  audio.sync(true, true);
+  expect(audio.state).toBe("manual");
+  expect(get).not.toHaveBeenCalled();
+  audio.sync(true, true, true);
+  await vi.advanceTimersByTimeAsync(0);
+  audio.sync(true, true);
+  expect(audio.state).toBe("live");
+  audio.sync(true, false);
+  audio.sync(true, true);
+  expect(get).toHaveBeenCalledOnce();
+  expect(stop).toHaveBeenCalledOnce();
+  preferences.automaticMic = true;
+  audio.sync(true, true);
+  await vi.advanceTimersByTimeAsync(0);
+  preferences.automaticMic = false;
+  audio.sync(true, true);
+  expect(stop).toHaveBeenCalledTimes(2);
+  expect(vi.getTimerCount()).toBe(0);
+});
+it("resumes the same stream after a muted track or interrupted context", async () => {
+  const { audio, get, track, context, result, stop } = setup();
+  audio.sync(true, true);
+  await vi.advanceTimersByTimeAsync(0);
+  track.muted = true;
+  track.onmute();
+  await vi.advanceTimersByTimeAsync(300);
+  expect(result).not.toHaveBeenCalled();
+  track.muted = false;
+  track.onunmute();
+  expect(audio.state).toBe("live");
+  context().state = "interrupted";
+  context().onstatechange();
+  expect(audio.state).toBe("recovering");
+  context().state = "running";
+  context().onstatechange();
+  await vi.advanceTimersByTimeAsync(99);
+  expect(result).toHaveBeenCalledTimes(3);
+  expect(get).toHaveBeenCalledOnce();
+  expect(stop).not.toHaveBeenCalled();
+  audio.sync(false, true);
+  expect(stop).toHaveBeenCalledOnce();
+});
+it("reports only browser-provided authorization without opening a stream", async () => {
+  const { get } = setup();
+  expect(await microphonePermission()).toBe("System managed");
+  const query = vi.fn().mockRejectedValueOnce(new TypeError());
+  vi.stubGlobal("navigator", {
+    mediaDevices: { getUserMedia: get },
+    permissions: { query },
+  });
+  expect(await microphonePermission()).toBe("System managed");
+  for (const [state, text] of [
+    ["granted", "Allowed"],
+    ["prompt", "Not granted"],
+    ["denied", "Denied"],
+  ]) {
+    query.mockResolvedValueOnce({ state });
+    expect(await microphonePermission()).toBe(text);
+  }
+  expect(get).not.toHaveBeenCalled();
+});
+it("migrates both legacy startup controls and preserves the active session until reload", () => {
+  let data = JSON.stringify({
+    mode: "Manual",
+    rememberMode: true,
+    lastMode: "Chromatic",
+  });
+  vi.stubGlobal("localStorage", {
+    getItem: () => data,
+    setItem: (_: string, v: string) => (data = v),
+  });
+  expect(read()).toMatchObject({
+    startup: "Last used mode",
+    lastMode: "Chromatic",
+    automaticMic: true,
+  });
+  data = JSON.stringify({
+    mode: "Manual",
+    rememberMode: false,
+    lastMode: "Chromatic",
+  });
+  const state = read();
+  expect(state.startup).toBe("Manual");
+  state.startup = "Automatic";
+  state.automaticMic = false;
+  save(state);
+  expect(state.lastMode).toBe("Manual");
+  expect(read()).toMatchObject({
+    startup: "Automatic",
+    lastMode: "Automatic",
+    automaticMic: false,
+  });
+});
+it("applies saved calibration and resets ordinary settings without removing the library", () => {
+  let data = "{}";
+  vi.stubGlobal("localStorage", {
+    getItem: () => data,
+    setItem: (_: string, v: string) => (data = v),
+  });
+  const custom = {
+    group: "Custom",
+    name: "Four",
+    id: "custom-1",
+    notes: [67, 60, 64, 69],
+  };
+  const library = {
+    custom: [custom],
+    recent: [custom.id],
+    favorites: [custom.id],
+  };
+  save({
+    ...read(),
+    ...library,
+    a: 432,
+    automaticMic: false,
+    theme: "Light",
+    tolerance: 5,
+  });
+  const state = read();
+  expect(new Session(presets[0], state).measure(432, "Chromatic")?.delta).toBe(
+    0,
+  );
+  resetPreferences(state);
+  save(state);
+  expect(read()).toMatchObject({
+    ...library,
+    a: 440,
+    automaticMic: true,
+    theme: "Dark",
+    tolerance: 2,
+  });
 });

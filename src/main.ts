@@ -2,9 +2,10 @@ import "./style.css";
 import { AudioSession, type MicState } from "./audio";
 import { Session, quickTunings } from "./session";
 import { note, presets, type Tuning } from "./music";
-import { read, save, choices } from "./store";
+import { read, save, modes } from "./store";
 import { el, icon, gauge, escape } from "./ui";
-import { library, settings } from "./pages";
+import { library } from "./pages";
+import { settings, refreshPermission } from "./settings";
 
 const state = read();
 const all = () => [...presets, ...state.custom];
@@ -38,6 +39,8 @@ function persist() {
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", persist);
 const micLabels: Record<MicState, string> = {
   idle: "Inactive",
+  manual: "Mic off",
+  recovering: "Resuming",
   starting: "Initializing",
   live: "Listening",
   blocked: "Activation needed",
@@ -47,6 +50,8 @@ const micLabels: Record<MicState, string> = {
 };
 const hints: Record<MicState, string> = {
   idle: "",
+  manual: "Tap below to begin listening",
+  recovering: "Restoring audio…",
   starting: "Waiting for microphone",
   live: "Play a string",
   blocked: "Tap below to begin listening",
@@ -60,8 +65,15 @@ function microphone(state: MicState) {
     updateStrings();
   }
   el("mic").classList.toggle("on", state === "live");
+  el("enable").textContent = ["unavailable", "interrupted", "denied"].includes(
+    state,
+  )
+    ? "Retry microphone"
+    : "Enable microphone";
   el("enable").hidden =
-    !["blocked", "denied", "interrupted", "unavailable"].includes(state) ||
+    !["manual", "blocked", "denied", "interrupted", "unavailable"].includes(
+      state,
+    ) ||
     !navigator.mediaDevices?.getUserMedia ||
     typeof AudioContext === "undefined";
   measure("");
@@ -71,9 +83,7 @@ function sync(gesture = false) {
 }
 el("enable").onclick = () => sync(true);
 
-el("modes").innerHTML = choices.mode
-  .map((m) => `<button>${m}</button>`)
-  .join("");
+el("modes").innerHTML = modes.map((m) => `<button>${m}</button>`).join("");
 function selectMode(next: string) {
   mode = next;
   if (state.lastMode !== next) {
@@ -253,7 +263,8 @@ function activate(t: Tuning) {
   show(0);
 }
 const openLibrary = library(state, all, persist, activate);
-function show(page: number) {
+function show(page: number, calibration = false) {
+  document.querySelector("header")!.hidden = false;
   dismiss();
   pages.forEach((id, i) => {
     el(id).hidden = i !== page;
@@ -271,20 +282,23 @@ function show(page: number) {
   }
   sync();
   if (page === 1) openLibrary();
-  if (page === 2)
-    settings(state, persist, () => {
-      mode = state.lastMode = state.mode;
-      session.index = 0;
-    });
   window.scrollTo(0, 0);
+  if (page === 2)
+    settings(
+      state,
+      persist,
+      () => {
+        session.reset();
+        session.index = 0;
+        mode = state.lastMode;
+      },
+      calibration,
+    );
 }
-
-el("calibration").onclick = () => {
-  show(2);
-  el("a").focus();
-};
+el("calibration").onclick = () => show(2, true);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) dismiss();
+  else if (!el("settings").hidden) void refreshPermission();
   sync();
 });
 window.addEventListener("pagehide", () => {

@@ -1,16 +1,17 @@
 import { presets, valid, type Tuning } from "./music";
+export const modes = ["Automatic", "Manual", "Chromatic"];
 export const choices = {
-  theme: ["Dark", "Light", "System"],
-  mode: ["Automatic", "Manual", "Chromatic"],
+  theme: ["System", "Light", "Dark"],
+  startup: [...modes, "Last used mode"],
   notation: ["Auto", "Sharps", "Flats"],
   sensitivity: ["Automatic", "Low", "Normal", "High"],
   tolerance: [1, 2, 5],
 };
 export const defaults = {
   theme: "Dark",
-  mode: "Automatic",
+  startup: "Automatic",
   lastMode: "Automatic",
-  rememberMode: false,
+  automaticMic: true,
   notation: "Auto",
   sensitivity: "Automatic",
   tolerance: 2,
@@ -48,9 +49,16 @@ export function read() {
         Object.assign(state, { [k]: raw[k] });
     if (Number.isInteger(raw.a) && raw.a >= 415 && raw.a <= 466)
       state.a = raw.a;
-    if (state.rememberMode && choices.mode.includes(raw.lastMode))
-      state.lastMode = raw.lastMode;
-    else state.lastMode = state.mode;
+    // Preserve the original v1 key and migrate the two legacy startup controls.
+    const legacy = modes.includes(raw.mode) ? raw.mode : defaults.startup;
+    if (!choices.startup.includes(raw.startup))
+      state.startup = raw.rememberMode === true ? "Last used mode" : legacy;
+    state.lastMode =
+      state.startup === "Last used mode"
+        ? modes.includes(raw.lastMode)
+          ? raw.lastMode
+          : legacy
+        : state.startup;
     if (state.remember && ids.has(raw.active)) state.active = raw.active;
   } catch {}
   return state;
@@ -62,4 +70,8 @@ export function save(s: ReturnType<typeof read>) {
   } catch {
     return false;
   }
+}
+
+export function resetPreferences(state: ReturnType<typeof read>) {
+  Object.assign(state, defaults);
 }

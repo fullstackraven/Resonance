@@ -1,6 +1,6 @@
 # Resonance
 
-**Precision in simplicity.** Open the tuner and play one unmuted string at a time. The visible Tuner automatically requests the microphone. If your browser needs a gesture, tap **Enable microphone**. During silence the needle disappears and any displayed note is labeled as a target. Tune up when flat and down when sharp.
+**Precision in simplicity.** Open the tuner and play one unmuted string at a time. The visible Tuner requests the microphone by default. Turn off **Settings → Automatic microphone** for tap-to-listen on each visit. If your browser needs a gesture, tap **Enable microphone**. During silence the needle disappears and any displayed note is labeled as a target. Tune up when flat and down when sharp.
 
 - Automatic mode follows the nearest physical string. Tap any string to lock it in Manual. Chromatic follows the nearest equal-tempered note independently of the preset.
 - Choose from 28 guitar, bass and ukulele tunings. Search, favorite, revisit recent tunings or duplicate a preset. Custom tunings preserve physical order for four to eight strings from B0 through C6.
@@ -42,7 +42,11 @@ Vitest prints absolute cent errors and processing time for deterministic signals
 
 All URLs are relative to the project. The worker precaches the complete build under a scope-specific content hash. New versions wait for old tabs and installed windows to close, then remove stale caches for this scope. After caching, launch, tuning, library and settings work offline subject to browser permissions. Clearing site data or OS eviction can remove the cache and saved preferences. Reload online to restore the app.
 
-Modern Safari, Chromium and Firefox need Web Audio and MediaDevices for tuning. Installation and wake lock support vary. Leaving the Tuner or backgrounding the app stops capture and releases the wake lock. Returning attempts to resume. A single pending permission prompt is shared across quick navigation. If access was denied, restore microphone permission in browser or device settings and tap **Enable microphone**. A suspended audio context may also need that tap.
+Modern Safari, Chromium and Firefox need Web Audio and MediaDevices for tuning. Installation and wake lock support vary. Leaving the Tuner or backgrounding the app stops capture and releases the wake lock. Automatic microphone controls new requests on return. A pending permission prompt is shared across quick navigation, and a late grant off the Tuner is stopped. A brief mute or context interruption pauses analysis for up to two seconds while the same stream recovers. An ended track gets one automatic retry per visit when enabled. The app closes the context on exit because keeping it suspended cannot preserve browser authorization.
+
+**Settings → Permission** shows the browser's current answer, or **System managed** if querying is unsupported. The automatic preference cannot guarantee a lasting grant. iOS may ask again and the installed app may have different permissions from Safari. If denied, restore access in site or device settings and tap **Retry microphone**.
+
+**Startup mode** applies on launch. Users who enabled Resume last mode inherit Last used mode. Other users inherit their previous default. **Settings → About Resonance** contains privacy, offline instructions, dependency notices and a confirmed reset that keeps the tuning library.
 
 To update an installed copy, open it online, close all Resonance windows and reopen. The existing local storage key is unchanged. The optional in-tune chime briefly suppresses analysis to prevent self-detection.
 
@@ -61,3 +65,7 @@ MIT licensed. Runtime dependencies [Pitchy](https://github.com/ianprime0509/pitc
 - [ ] Verify green session dots, retuning a string out of tolerance, and resets after switching presets, calibration or backgrounding.
 - [ ] Check Automatic, Manual, Chromatic and the optional chime. Check both appearances and safe areas in portrait and landscape, including the tab bar.
 - [ ] Relaunch in airplane mode and tune offline. Verify custom tunings, favorites and preferences survive an update.
+- [ ] Watch the iOS microphone indicator on entering Settings. Note its duration and whether returning to the Tuner, locking or reopening prompts again. Check for duplicate requests during one activation.
+- [ ] Disable Automatic microphone and relaunch. Confirm activation requires a tap. Re-enable it and verify capture resumes only on the Tuner.
+- [ ] Check grouped row spacing, all switches and menus, System appearance, and each startup mode after a fresh launch. Change A4 and check pitch against that calibration.
+- [ ] Open About and its disclosures offline. Cancel reset, then confirm it. Verify capture stays off in About, preferences return to defaults, custom tunings, favorites and recents remain, and the footer clears the tab bar.
