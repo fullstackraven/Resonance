@@ -1,0 +1,1 @@
+{"name":"Resonance","short_name":"Resonance","start_url":"./","scope":"./","display":"standalone","theme_color":"#11191b","background_color":"#11191b","icons":[{"src":"icons/192.png","type":"image/png","sizes":"192x192"},{"src":"icons/512.png","type":"image/png","sizes":"512x512"},{"src":"icons/maskable.png","type":"image/png","sizes":"512x512","purpose":"maskable"}]}
