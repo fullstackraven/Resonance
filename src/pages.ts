@@ -194,14 +194,13 @@ ${pick("notation", "Accidentals")}
 ${toggle("remember", "Remember tuning")}
 <h3>Audio</h3>
 ${pick("sensitivity", "Mic sensitivity")}
-<label>Tone volume<input type="range" min="0" max="100" id="volume" value="${s.volume}"></label>
 ${toggle("confirm", "In-tune chime")}
 <h3>Display</h3>
 ${"wakeLock" in navigator ? toggle("awake", "Request screen wake lock") : "<p>Screen wake lock unavailable</p>"}
 ${toggle("frequency", "Show frequency")}
 ${toggle("deviation", "Show deviation")}
 ${toggle("reduced", "Reduce motion")}
-<h3>Resonance 1.0.0</h3>
+<h3>Resonance 1.1.0</h3>
 <p>Audio stays on your device. No recordings are kept. No accounts, personal data collection, analytics or ads. Preferences and tunings are stored locally.</p>
 <p>On iPhone, open in Safari and choose Share → Add to Home Screen. Load online once before using offline.</p>
 <p>Built with TypeScript and Vite. <a href="./licenses.txt">Pitchy and fft.js · MIT licenses</a></p>
@@ -222,7 +221,7 @@ ${toggle("reduced", "Reduce motion")}
       [field.id]:
         field.type === "checkbox"
           ? field.checked
-          : ["volume", "tolerance"].includes(field.id)
+          : field.id === "tolerance"
             ? +field.value
             : field.value,
     });
