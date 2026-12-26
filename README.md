@@ -1,10 +1,10 @@
 # Resonance
 
-**Precision in simplicity.** Open the tuner, tap **Start tuning**, and play one unmuted string at a time. The large note is labeled as a target until a pitch is measured. Tune up when flat and down when sharp. Stop tuning or leave the page to release the microphone.
+**Precision in simplicity.** Open the tuner and play one unmuted string at a time. The visible Tuner automatically requests the microphone. If your browser needs a gesture, tap **Enable microphone**. During silence the needle disappears and any displayed note is labeled as a target. Tune up when flat and down when sharp.
 
 - Automatic mode follows the nearest physical string. Tap any string to lock it in Manual. Chromatic follows the nearest equal-tempered note independently of the preset.
 - Choose from 28 guitar, bass and ukulele tunings. Search, favorite, revisit recent tunings or duplicate a preset. Custom tunings preserve physical order for four to eight strings from B0 through C6.
-- Play the selected reference with the speaker control. Chromatic +/− changes the reference by semitones while idle. Microphone readings pause during playback and briefly afterward.
+- Tap the tuning name for recent, favorite and common presets without interrupting listening. **Browse all tunings** opens the full library. Green dots mark strings tuned earlier in this session. The gauge shows current pitch.
 - Adjust A4 from 415 to 466 Hz, select ±1/2/5 cents, change sensitivity and notation, or use the optional chime and screen wake request. Dark is the default. Light and System are available.
 
 ## Develop and verify
@@ -40,9 +40,11 @@ Vitest prints absolute cent errors and processing time for deterministic signals
 2. Merge to the default branch or run **Verify and publish Resonance** there. Pull requests run checks and build only. The deployment uses the standard Pages token and OIDC. No custom secrets or server are needed.
 3. Open [Resonance on Pages](https://fullstackraven.github.io/Resonance/) in iPhone Safari. Choose **Share → Add to Home Screen**, enable **Open as Web App** if offered, and tap **Add**. Launch the installed copy online once and allow microphone access when starting.
 
-All URLs are relative to the project. The worker precaches the complete build under a scope-specific content hash. New versions wait for old tabs and installed windows to close, then remove stale caches for this scope. After caching, launch, tuning, tones, library and settings work offline subject to browser permissions. Clearing site data or OS eviction can remove the cache and saved preferences. Reload online to restore the app.
+All URLs are relative to the project. The worker precaches the complete build under a scope-specific content hash. New versions wait for old tabs and installed windows to close, then remove stale caches for this scope. After caching, launch, tuning, library and settings work offline subject to browser permissions. Clearing site data or OS eviction can remove the cache and saved preferences. Reload online to restore the app.
 
-Modern Safari, Chromium and Firefox need Web Audio and MediaDevices for tuning. Installation and wake lock support vary. Backgrounding stops audio. Return and tap **Start tuning** again after interruptions. If access was denied, change microphone permission in browser or system settings.
+Modern Safari, Chromium and Firefox need Web Audio and MediaDevices for tuning. Installation and wake lock support vary. Leaving the Tuner or backgrounding the app stops capture and releases the wake lock. Returning attempts to resume. A single pending permission prompt is shared across quick navigation. If access was denied, restore microphone permission in browser or device settings and tap **Enable microphone**. A suspended audio context may also need that tap.
+
+To update an installed copy, open it online, close all Resonance windows and reopen. The existing local storage key is unchanged. The optional in-tune chime briefly suppresses analysis to prevent self-detection.
 
 ## Privacy and license
 
@@ -52,11 +54,10 @@ MIT licensed. Runtime dependencies [Pitchy](https://github.com/ianprime0509/pitc
 
 ## Installed iPhone checklist — manual verification pending
 
-- [ ] Install, launch standalone, check icon and portrait/landscape safe areas including the home indicator.
-- [ ] Grant, deny and restore mic access. Confirm idle, stop, navigation and interruption release capture.
-- [ ] Compare acoustic guitar strings against a trusted tuner. Check low E, bass B0, rapid changes, decay and automatic low/high E recognition.
-- [ ] Lock Manual and try an octave and a badly mistuned string. Check Chromatic with accidentals and changed A4.
-- [ ] Start and stop tones, check volume and feedback suppression, then check one chime per stable note.
-- [ ] Relaunch in airplane mode. Verify microphone tuning, tones, presets and settings offline.
-- [ ] Request wake lock where supported. Background, foreground and restart capture.
-- [ ] Switch appearance and reduced motion. Create, edit, favorite and relaunch a reentrant custom tuning. Verify reset preserves it and deletion works.
+- [ ] Launch from the Home Screen. Check automatic capture, **Enable microphone** when needed, and recovery after denying and restoring permission.
+- [ ] Tune an acoustic guitar against a trusted tuner. Check low E, sharp, flat and in-tune readings. Mute the string and check that silence clears measurements and the needle.
+- [ ] Visit Tunings and Settings in turn. Confirm capture stops on each and resumes on Tuner. Background, lock, interrupt and reopen the app. Check wake lock where supported.
+- [ ] Open the quick menu, dismiss it outside, switch presets while listening and try **Browse all tunings**.
+- [ ] Verify green session dots, retuning a string out of tolerance, and resets after switching presets, calibration or backgrounding.
+- [ ] Check Automatic, Manual, Chromatic and the optional chime. Check both appearances and safe areas in portrait and landscape, including the tab bar.
+- [ ] Relaunch in airplane mode and tune offline. Verify custom tunings, favorites and preferences survive an update.

@@ -1,28 +1,25 @@
 import "./style.css";
-import { AudioSession } from "./audio";
-import { Indicator } from "./detector";
-import { cents, hz, midi, nearest, note, presets, type Tuning } from "./music";
+import { AudioSession, type MicState } from "./audio";
+import { Session, quickTunings } from "./session";
+import { note, presets, type Tuning } from "./music";
 import { read, save, choices } from "./store";
 import { el, icon, gauge, escape } from "./ui";
 import { library, settings } from "./pages";
 
 const state = read();
 const all = () => [...presets, ...state.custom];
-let tuning = all().find((t) => t.id === state.active)!;
+const session = new Session(
+  all().find((t) => t.id === state.active)!,
+  state,
+);
 let mode = state.lastMode,
-  index = 0,
-  chromatic = 69;
-let lastConfirmation = -1,
-  missingSince = 0;
-const indicator = new Indicator();
+  away = false;
 const zone = gauge();
-const audio = new AudioSession(measure, buttons);
-const target = () => (mode === "Chromatic" ? chromatic : tuning.notes[index]);
-const label = (m: number, t = tuning) =>
+const audio = new AudioSession(state, measure, microphone);
+const label = (m: number, t = session.tuning) =>
   note(
     m,
-    state.notation === "Flats" ||
-      (state.notation === "Auto" && mode !== "Chromatic" && !!t.flats),
+    state.notation === "Flats" || (state.notation === "Auto" && !!t.flats),
   );
 function persist() {
   if (!save(state))
@@ -39,159 +36,206 @@ function persist() {
   zone(state.tolerance);
 }
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", persist);
-function buttons() {
-  const { active, reference } = audio;
-  el("mic").innerHTML =
-    icon(active ? "mic" : "off") +
-    (active ? (reference ? "Paused" : "Mic on") : "Mic off");
-  el("mic").classList.toggle("on", active && !reference);
-  el("start").innerHTML =
-    icon(active ? "stop" : "mic") + (active ? "Stop tuning" : "Start tuning");
-  el("tone").innerHTML =
-    icon(reference ? "stop" : "tone") +
-    (reference ? "Stop tone" : "Reference tone");
+const micLabels: Record<MicState, string> = {
+  idle: "Inactive",
+  starting: "Initializing",
+  live: "Listening",
+  blocked: "Activation needed",
+  denied: "Permission required",
+  unavailable: "Mic unavailable",
+  interrupted: "Interrupted",
+};
+const hints: Record<MicState, string> = {
+  idle: "",
+  starting: "Waiting for microphone",
+  live: "Play a string",
+  blocked: "Tap below to begin listening",
+  denied: "Allow microphone access in site or device settings, then retry.",
+  unavailable: "Check your microphone and use HTTPS.",
+  interrupted: "Audio interrupted. Tap to reconnect.",
+};
+function microphone(state: MicState) {
+  if (state !== "live") {
+    session.reset();
+    updateStrings();
+  }
+  el("mic").classList.toggle("on", state === "live");
+  el("enable").hidden =
+    !["blocked", "denied", "interrupted", "unavailable"].includes(state) ||
+    !navigator.mediaDevices?.getUserMedia ||
+    typeof AudioContext === "undefined";
+  measure("");
 }
-function toggle() {
-  if (audio.active) audio.close();
-  else void audio.start(state.sensitivity, state.awake);
+function sync(gesture = false) {
+  audio.sync(!el("tuner").hidden, !document.hidden && !away, gesture);
 }
-el("mic").onclick = el("start").onclick = toggle;
-el("tone").onclick = () =>
-  audio.reference
-    ? audio.stopTone()
-    : audio.play(hz(target(), state.a), state.volume);
+el("enable").onclick = () => sync(true);
+
+el("modes").innerHTML = choices.mode
+  .map((m) => `<button>${m}</button>`)
+  .join("");
 function selectMode(next: string) {
-  audio.stopTone();
   mode = next;
   if (state.lastMode !== next) {
     state.lastMode = next;
     persist();
   }
-  lastConfirmation = -1;
-  el("modes").innerHTML = choices.mode
-    .map((m) => `<button aria-pressed="${mode === m}">${m}</button>`)
-    .join("");
-  strings();
-  measure(audio.active ? "Play a string" : "");
+  for (const b of el("modes").children)
+    b.setAttribute("aria-pressed", String(b.textContent === mode));
+  el("bank").hidden = mode === "Chromatic";
+  el("tuner").classList.toggle("chromatic", mode === "Chromatic");
+  write("detection", mode === "Manual" ? "Manual selection" : "Auto detection");
+  updateStrings();
+  measure("");
 }
 el("modes").onclick = (e) => {
-  if (e.target instanceof HTMLButtonElement) {
-    selectMode(e.target.textContent!);
-    el("modes")
-      .querySelector<HTMLButtonElement>("[aria-pressed=true]")
-      ?.focus();
-  }
+  if (e.target instanceof HTMLButtonElement) selectMode(e.target.textContent!);
 };
 function strings() {
-  const row = el("strings");
-  if (mode === "Chromatic") {
-    row.innerHTML = `<button aria-label="Previous semitone" data-step="-1">−</button><span id="chromatic">Reference · ${label(chromatic)}</span><button aria-label="Next semitone" data-step="1">+</button>`;
-    return;
-  }
-  row.innerHTML = tuning.notes
+  const { notes } = session.tuning;
+  el("strings").innerHTML = notes
     .map(
       (m, i) =>
-        `<button data-index="${i}" aria-label="String ${tuning.notes.length - i}, ${label(m)}" aria-pressed="${index === i}">${label(m).slice(0, -1)}<small>${tuning.notes.length - i}</small></button>`,
+        `<button data-index="${i}" aria-label="String ${notes.length - i}, ${label(m)}"><small>${notes.length - i}</small>${label(m).slice(0, -1)}<span></span></button>`,
     )
     .join("");
+}
+function updateStrings() {
+  Array.from(el("strings").children).forEach((b, i) => {
+    b.setAttribute("aria-pressed", String(session.index === i));
+    b.classList.toggle("completed", session.completed.has(i));
+    b.setAttribute(
+      "aria-description",
+      session.completed.has(i) ? "Tuned this session" : "",
+    );
+  });
 }
 el("strings").onclick = (e) => {
   const btn = (e.target as Element).closest("button");
   if (!btn) return;
-  if (btn.dataset.step) {
-    chromatic = Math.max(
-      23,
-      Math.min(84, chromatic + Number(btn.dataset.step)),
-    );
-    selectMode(mode);
-  } else {
-    index = Number(btn.dataset.index);
-    selectMode("Manual");
-  }
-  el("strings")
-    .querySelector<HTMLButtonElement>(
-      btn.dataset.step
-        ? `[data-step="${btn.dataset.step}"]`
-        : "[aria-pressed=true]",
-    )
-    ?.focus();
+  session.index = Number(btn.dataset.index);
+  selectMode("Manual");
 };
 function write(id: string, value: string) {
   if (el(id).textContent !== value) el(id).textContent = value;
 }
 function measure(value: number | string) {
-  let message = "",
-    color = "var(--accent)",
-    delta = 0,
-    details = "",
-    pitch = target();
-  if (typeof value === "string") {
-    indicator.reset();
-    if (!missingSince) missingSince = performance.now();
-    if (!audio.active) lastConfirmation = -1;
-    if (performance.now() - missingSince > 650) lastConfirmation = -1;
-    message = value || "Ready to tune";
-    details = "Target note";
-  } else {
-    missingSince = 0;
-    if (mode === "Automatic") {
-      const next = nearest(value, tuning.notes, state.a, index);
-      if (index !== next) {
-        index = next;
-        indicator.reset();
-        Array.from(el("strings").children).forEach((b, i) =>
-          b.setAttribute("aria-pressed", String(i === index)),
-        );
-      }
-    }
-    pitch = midi(value, state.a);
-    if (mode === "Chromatic" && chromatic !== pitch) {
-      chromatic = pitch;
-      indicator.reset();
-      write("chromatic", "Reference · " + label(pitch));
-    }
-    delta = cents(value, hz(target(), state.a));
-    const tuned = indicator.update(delta, state.tolerance);
-    const far = Math.abs(delta) > 50;
+  const index = session.index,
+    count = session.completed.size;
+  const reading = session.measure(value, mode);
+  if (index !== session.index || count !== session.completed.size)
+    updateStrings();
+  const detecting = value === "Detecting pitch";
+  write("mic", detecting ? "Detecting" : micLabels[audio.state]);
+  const pointer = el("pointer");
+  pointer.style.opacity = reading ? "1" : "0";
+  let message = detecting ? "Hold the note" : hints[audio.state];
+  let color = "var(--muted)";
+  const targetOnly = !reading && audio.state === "live" && mode !== "Chromatic";
+  let name = targetOnly ? label(session.tuning.notes[session.index]) : "—";
+  el("instrument").classList.toggle("neutral", !reading);
+  if (reading) {
+    const { pitch, target, delta, tuned, chime } = reading;
+    name =
+      mode === "Chromatic"
+        ? note(pitch, state.notation === "Flats")
+        : label(pitch);
     message = tuned
-      ? "In tune"
+      ? "✓ In tune"
       : Math.abs(delta) <= state.tolerance
         ? "Checking pitch"
         : delta < 0
           ? "↑ Tune up"
           : "↓ Tune down";
-    if (far)
+    if (Math.abs(delta) > 50)
       message =
         mode === "Automatic" && Math.abs(delta) > 300
           ? "Outside tuning range"
-          : message + " to " + label(target()) + " · Off scale";
-    color = tuned ? "var(--green)" : "var(--amber)";
-    details = [
-      state.frequency ? value.toFixed(2) + " Hz" : "",
-      state.deviation
-        ? (delta >= 0.05 ? "+" : "") +
-          (Math.abs(delta) < 0.05 ? 0 : delta).toFixed(1) +
-          " ¢"
-        : "",
-    ]
-      .filter(Boolean)
-      .join("  ·  ");
-    if (tuned && state.confirm && lastConfirmation !== target()) {
-      lastConfirmation = target();
-      audio.play(880, state.volume * 0.5, true);
-    }
-    if (Math.abs(delta) > 10) lastConfirmation = -1;
+          : message + " to " + label(target) + " · Off scale";
+    color = tuned
+      ? "var(--green)"
+      : Math.abs(delta) <= state.tolerance
+        ? "var(--accent)"
+        : "var(--amber)";
+    pointer.style.transform =
+      "rotate(" + Math.max(-50, Math.min(50, delta)) * 1.44 + "deg)";
+    if (chime && state.confirm) audio.chime();
   }
-  const name = label(pitch);
   if (el("pitch").textContent !== name)
     el("pitch").innerHTML =
-      name.slice(0, -1) + "<sub>" + name.at(-1) + "</sub>";
-  write("measures", details);
+      name !== "—"
+        ? name.slice(0, -1) + "<sub>" + name.at(-1) + "</sub>"
+        : name;
+  write(
+    "measures",
+    targetOnly
+      ? "Target note"
+      : reading && state.frequency
+        ? Number(value).toFixed(2) + " Hz"
+        : "",
+  );
+  const d = reading?.delta ?? 0;
+  write(
+    "cents",
+    reading && state.deviation
+      ? (d >= 0.05 ? "+" : "") + (Math.abs(d) < 0.05 ? 0 : d).toFixed(1) + " ¢"
+      : "",
+  );
   write("status", message);
   el("instrument").style.setProperty("--signal", color);
-  el("pointer").style.transform =
-    "rotate(" + Math.max(-50, Math.min(50, delta)) * 1.44 + "deg)";
 }
+
+const quick = el("quick"),
+  preset = el("preset");
+function dismiss(focus = false) {
+  quick.inert = true;
+  preset.setAttribute("aria-expanded", "false");
+  if (focus) preset.focus({ preventScroll: true });
+}
+preset.onclick = () => {
+  if (!quick.inert) return dismiss();
+  const list = quickTunings(all(), state);
+  quick.innerHTML =
+    list
+      .map(
+        (t) =>
+          `<button aria-pressed="${t.id === state.active}"><span>${escape(t.name)}<small>${t.notes.map((m) => label(m, t).slice(0, -1)).join(" ")}</small></span>${t.id === state.active ? "✓" : ""}</button>`,
+      )
+      .join("") + `<button>Browse all tunings <span>›</span></button>`;
+  Array.from(quick.querySelectorAll("button")).forEach(
+    (b, i) =>
+      (b.onclick = () => {
+        dismiss(true);
+        if (list[i]) activate(list[i]);
+        else show(1);
+      }),
+  );
+  quick.style.setProperty(
+    "--top",
+    preset.getBoundingClientRect().bottom + 8 + "px",
+  );
+  quick.inert = false;
+  quick.scrollTop = 0;
+  preset.setAttribute("aria-expanded", "true");
+  quick.querySelector("button")!.focus({ preventScroll: true });
+};
+for (const event of ["pointerdown", "focusin"])
+  document.addEventListener(event, (e) => {
+    if (!quick.inert && !(e.target as Element).closest(".selector")) dismiss();
+  });
+document.addEventListener("keydown", (e) => {
+  if (quick.inert) return;
+  if (e.key === "Escape") dismiss(true);
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const buttons = Array.from(quick.querySelectorAll("button"));
+    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    buttons[
+      (i + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length
+    ].focus();
+  }
+});
+window.addEventListener("resize", () => dismiss());
 const pages = ["tuner", "library", "settings"];
 const nav = document.querySelector("nav")!;
 nav.innerHTML = (["Tuner", "Tunings", "Settings"] as const)
@@ -199,57 +243,59 @@ nav.innerHTML = (["Tuner", "Tunings", "Settings"] as const)
   .join("");
 nav.onclick = (e) => {
   const b = (e.target as Element).closest("button");
-  if (b) show(Number(b.dataset.page));
+  if (b && b.getAttribute("aria-current") !== "page")
+    show(Number(b.dataset.page));
 };
 function activate(t: Tuning) {
-  tuning = t;
-  index = 0;
-  state.active = t.id;
-  state.recent = [t.id, ...state.recent.filter((id) => id !== t.id)].slice(
-    0,
-    6,
-  );
+  session.select(t);
   if (mode === "Chromatic") mode = "Automatic";
   persist();
   show(0);
 }
 const openLibrary = library(state, all, persist, activate);
 function show(page: number) {
-  audio.close();
+  dismiss();
   pages.forEach((id, i) => {
     el(id).hidden = i !== page;
     nav.children[i].setAttribute("aria-current", page === i ? "page" : "false");
   });
   el("mic").hidden = page !== 0;
   if (page === 0) {
-    tuning = all().find((t) => t.id === state.active) ?? presets[0];
-    if (index >= tuning.notes.length) index = 0;
-    el("preset").innerHTML =
-      icon("guitar") +
-      "<span>" +
-      escape(tuning.id === presets[0].id ? "Standard tuning" : tuning.name) +
-      "</span>" +
-      icon("down");
+    const tuning = (session.tuning =
+      all().find((t) => t.id === state.active) ?? presets[0]);
+    if (session.index >= tuning.notes.length) session.index = 0;
+    preset.innerHTML = `<span><small>${tuning.group} tuning</small><strong>${escape(tuning.name)}</strong></span>${icon("down")}`;
+    strings();
     el("calibration").innerHTML = icon("fork") + "A4 · " + state.a + " Hz";
     selectMode(mode);
   }
+  sync();
   if (page === 1) openLibrary();
   if (page === 2)
     settings(state, persist, () => {
       mode = state.lastMode = state.mode;
-      index = 0;
+      session.index = 0;
     });
   window.scrollTo(0, 0);
 }
-el("preset").onclick = () => show(1);
+
 el("calibration").onclick = () => {
   show(2);
   el("a").focus();
 };
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) audio.close();
+  if (document.hidden) dismiss();
+  sync();
 });
-window.addEventListener("pagehide", () => audio.close());
+window.addEventListener("pagehide", () => {
+  away = true;
+  dismiss();
+  sync();
+});
+window.addEventListener("pageshow", () => {
+  away = false;
+  sync();
+});
 persist();
 show(0);
 if (import.meta.env.PROD && "serviceWorker" in navigator) {

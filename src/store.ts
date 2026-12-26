@@ -15,7 +15,6 @@ export const defaults = {
   sensitivity: "Automatic",
   tolerance: 2,
   a: 440,
-  volume: 30,
   remember: true,
   awake: false,
   frequency: true,
@@ -49,8 +48,6 @@ export function read() {
         Object.assign(state, { [k]: raw[k] });
     if (Number.isInteger(raw.a) && raw.a >= 415 && raw.a <= 466)
       state.a = raw.a;
-    if (Number.isInteger(raw.volume) && raw.volume >= 0 && raw.volume <= 100)
-      state.volume = raw.volume;
     if (state.rememberMode && choices.mode.includes(raw.lastMode))
       state.lastMode = raw.lastMode;
     else state.lastMode = state.mode;

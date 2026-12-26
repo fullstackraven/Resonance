@@ -18,29 +18,48 @@
   <body>
     <header>
       <h1>
-        <img src="./icons/wave.svg" width="38" height="38" alt="" />Resonance
+        <svg class="wave" viewBox="10 10 80 80" aria-hidden="true">
+          <path
+            d="M17 41v18M28 33v34M39 24v52M50 15v70M61 24v52M72 33v34M83 41v18"
+            stroke="currentColor"
+            stroke-width="4.5"
+            stroke-linecap="round"
+          /></svg
+        >Resonance
       </h1>
-      <button id="mic"></button>
+      <span id="mic"></span>
     </header>
     <main>
       <section id="tuner" aria-label="Tuner">
         <div class="toolbar">
-          <button id="preset"></button><button id="calibration"></button>
+          <div class="selector">
+            <button
+              id="preset"
+              aria-expanded="false"
+              aria-controls="quick"
+            ></button>
+            <div id="quick" role="group" aria-label="Quick tunings" inert></div>
+          </div>
+          <button id="calibration"></button>
         </div>
         <div id="instrument">
           <svg viewBox="0 0 420 245" aria-hidden="true" id="dial"></svg>
           <div class="readout">
             <div id="pitch"></div>
             <div id="measures"></div>
+            <div id="cents"></div>
             <div id="status" role="status"></div>
           </div>
         </div>
+        <button id="enable" hidden>Enable microphone</button>
         <div class="controls">
-          <div id="strings" role="group" aria-label="Target string"></div>
-          <div id="modes" role="group" aria-label="Tuning mode"></div>
-          <div class="actions">
-            <button id="start"></button><button id="tone"></button>
+          <div id="bank">
+            <div class="caption">
+              <span>Strings</span><span id="detection"></span>
+            </div>
+            <div id="strings" role="group" aria-label="Target string"></div>
           </div>
+          <div id="modes" role="group" aria-label="Tuning mode"></div>
         </div>
       </section>
       <section id="library" hidden>
